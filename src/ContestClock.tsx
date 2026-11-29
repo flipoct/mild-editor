@@ -9,7 +9,7 @@ type Span = { startedAt: number; endsAt: number };
  * The time, refreshed once a second while `active`. Only the small pieces below call it, so
  * a second passing redraws a few digits and not the editor around them.
  */
-function useNow(active: boolean) {
+export function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;

@@ -494,6 +494,10 @@ pub(crate) struct SubmissionRecord {
     pub(crate) url: Option<String>,
     #[serde(default)]
     pub(crate) at: u64,
+    /// The judge handle of whoever made it, as the poll that saw it knew it. In a shared room
+    /// a problem's history is the whole team's, and this tells whose each submission was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) by: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]

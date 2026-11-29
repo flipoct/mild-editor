@@ -1,4 +1,4 @@
-import type { ProblemTab, TestCase } from "./types";
+import type { ProblemTab, SubmissionRecord, TestCase } from "./types";
 
 /**
  * Development only: `?demo` fills the browser preview (`npm run dev:web`) with a workspace,
@@ -16,10 +16,17 @@ export const demoTests: TestCase[] = [
 
 export const demoCode = "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    cin >> n;\n    long long sum = 0;\n    for (int i = 0; i < n; i++) {\n        long long x;\n        cin >> x;\n        sum += x;\n    }\n    cout << sum << \"\\n\";\n    return 0;\n}\n";
 
+/** When the demo contest (`?demo=contest`, `contest-open`, `contest-timeline`) started: 47 minutes ago. */
+export const DEMO_CONTEST_START = Date.now() - 47 * 60000;
+
+/** A team's submissions in the demo contest, `minutes` after its start. */
+const demoSubmissions = (items: Array<[status: string, minutes: number, by: string]>): SubmissionRecord[] | undefined =>
+  DEMO_MODE?.startsWith("contest") ? items.map(([status, minutes, by], index) => ({ status, at: Math.floor(DEMO_CONTEST_START / 1000 + minutes * 60), by, url: `https://atcoder.jp/contests/abc400/submissions/${9000 + Math.round(minutes * 100) + index}` })) : undefined;
+
 export const demoTabs: ProblemTab[] = DEMO_MODE === null || DEMO_MODE === "welcome" ? [] : [
-  { id: "demo-a", title: "A - Sum", filename: "AtCoder/abc400/A_Sum.cpp", language: "cpp", codes: { cpp: demoCode, python: "" }, tests: demoTests, source: "atcoder", judgeStatus: "AC" },
-  { id: "demo-b", title: "B - Pairs", filename: "AtCoder/abc400/B_Pairs.cpp", language: "cpp", codes: { cpp: demoCode, python: "" }, tests: demoTests, dirty: true, source: "atcoder", judgeStatus: "WA" },
-  { id: "demo-c", title: "C - Graph", filename: "AtCoder/abc400/C_Graph.py", language: "python", codes: { cpp: "", python: "print(1)\n" }, tests: demoTests, source: "atcoder" },
+  { id: "demo-a", title: "A - Sum", filename: "AtCoder/abc400/A_Sum.cpp", language: "cpp", codes: { cpp: demoCode, python: "" }, tests: demoTests, source: "atcoder", judgeStatus: "AC", submissions: demoSubmissions([["WA", 3.7, "kim"], ["AC", 6.2, "kim"]]) },
+  { id: "demo-b", title: "B - Pairs", filename: "AtCoder/abc400/B_Pairs.cpp", language: "cpp", codes: { cpp: demoCode, python: "" }, tests: demoTests, dirty: true, source: "atcoder", judgeStatus: "WA", submissions: demoSubmissions([["WA", 9.1, "lee"], ["CE", 14.5, "lee"], ["TLE", 22.2, "kim"], ["AC", 38.7, "lee"]]) },
+  { id: "demo-c", title: "C - Graph", filename: "AtCoder/abc400/C_Graph.py", language: "python", codes: { cpp: "", python: "print(1)\n" }, tests: demoTests, source: "atcoder", submissions: demoSubmissions([["WA", 18, "kim"], ["RE", 31.3, "kim"], ["MLE", 40.1, "lee"], ["WJ", 46.5, "lee"]]) },
   { id: "demo-d", title: "Watermelon", filename: "Codeforces/A_Watermelon.cpp", language: "cpp", codes: { cpp: demoCode, python: "" }, tests: demoTests, source: "codeforces" },
 ];
 

@@ -172,8 +172,8 @@ export type ExplorerTreeNode = { kind: "directory"; name: string; path: string; 
 export type WorkspaceFileResult = { filename: string; title: string; language: Language; code: string; tests: SavedTest[]; source?: ProblemSource; sourceUrl?: string; judgeStatus?: string; limits?: ProblemLimits; modifiedAt: number; order?: number; submissions?: SubmissionRecord[] };
 
 
-/** One submission as a judge reported it; `at` is its time in seconds, 0 when unknown. */
-export type SubmissionRecord = { status: string; url?: string; at: number };
+/** One submission as a judge reported it; `at` is its time in seconds, 0 when unknown; `by` the judge handle it came from, when known. */
+export type SubmissionRecord = { status: string; url?: string; at: number; by?: string };
 
 /** `settled` is false when the judge was not asked this time: no status then means "not known yet", not "no submission". */
 export type SubmissionStatusResult = { sourceUrl: string; status?: string | null; submissionUrl?: string | null; submittedAt?: number; submissions?: SubmissionRecord[]; settled?: boolean; answeredBy?: string | null };

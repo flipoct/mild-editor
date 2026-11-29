@@ -275,13 +275,17 @@ export const fileTests = (json: unknown): FileTest[] => {
 };
 
 /** Where a problem stands with its judge: the verdict shown, the submission it is of, and every verdict seen. */
-export type FileJudge = { status?: string; url?: string; submissions?: Array<{ status: string; url?: string; at: number }> };
+/** `by` is the judge handle a submission was made from, where the member who polled it knew it. */
+export type FileJudge = { status?: string; url?: string; submissions?: Array<{ status: string; url?: string; at: number; by?: string }> };
 
 export const fileJudge = (json: unknown): FileJudge => {
   const raw = record(json);
   const submissions = (Array.isArray(raw.submissions) ? raw.submissions : []).slice(-200)
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
-    .map((item) => ({ status: line(item.status, 40), url: webAddress(item.url), at: typeof item.at === "number" && Number.isFinite(item.at) && item.at > 0 ? Math.round(item.at) : 0 }))
+    .map((item) => {
+      const by = line(item.by, 40);
+      return { status: line(item.status, 40), url: webAddress(item.url), at: typeof item.at === "number" && Number.isFinite(item.at) && item.at > 0 ? Math.round(item.at) : 0, ...(by ? { by } : {}) };
+    })
     .filter((item) => item.status);
   return { status: line(raw.status, 40) || undefined, url: webAddress(raw.url), submissions: submissions.length ? submissions : undefined };
 };
@@ -300,12 +304,14 @@ const accepted = (status: string | undefined) => {
  * what lets every member do this on their own and still end up with the same answer.
  */
 export const mergeJudge = (left: FileJudge, right: FileJudge): FileJudge => {
-  const all = new Map<string, { status: string; url?: string; at: number }>();
+  const all = new Map<string, { status: string; url?: string; at: number; by?: string }>();
   for (const item of [...left.submissions ?? [], ...right.submissions ?? []]) {
     const key = item.url || `${item.at}`;
     const known = all.get(key);
-    // One submission seen twice is the same submission further along: judged beats waiting.
-    if (!known || (accepted(item.status) && !accepted(known.status)) || (accepted(item.status) === accepted(known.status) && item.status > known.status)) all.set(key, item);
+    // One submission seen twice is the same submission further along: judged beats waiting,
+    // and of two equal sightings the one that knows whose it was.
+    const further = known && accepted(item.status) === accepted(known.status) && (item.status > known.status || (item.status === known.status && (item.by ?? "") > (known.by ?? "")));
+    if (!known || (accepted(item.status) && !accepted(known.status)) || further) all.set(key, item);
   }
   const submissions = [...all.values()].sort((a, b) => a.at - b.at || a.status.localeCompare(b.status) || (a.url || "").localeCompare(b.url || ""));
   const when = (judge: FileJudge) => submissions.find((item) => item.url && item.url === judge.url)?.at ?? 0;
