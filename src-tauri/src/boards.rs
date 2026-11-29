@@ -165,10 +165,18 @@ pub(crate) async fn board_window_open(app: tauri::AppHandle, focus: bool) -> Res
     }).map_err(|error| error.to_string())
 }
 
-/// Hides the board window, keeping its page for the next time; the app window is told.
+/// Hides the board window, keeping its page for the next time. The app window is told when
+/// the board window hid itself; when the app window asked, it knows, and a late notice could
+/// close the board it has opened again since (a workspace switch, then the board coming back).
 #[tauri::command]
-pub(crate) fn board_window_hide(app: tauri::AppHandle) {
-    hide_board_window(&app);
+pub(crate) fn board_window_hide(app: tauri::AppHandle, webview: tauri::Webview) {
+    if webview.label() == "main" {
+        if let Some(window) = app.get_webview_window(BOARD_WINDOW) {
+            let _ = window.hide();
+        }
+    } else {
+        hide_board_window(&app);
+    }
 }
 
 pub(crate) fn hide_board_window(app: &tauri::AppHandle) {

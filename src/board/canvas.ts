@@ -76,6 +76,8 @@ type Options = {
   scope: HTMLElement;
   /** A short message for whoever is drawing. */
   toast?: (message: string) => void;
+  /** How solid the board's background is, 0 to 1, now: below 1 a wallpaper shows through. Solid when left out. */
+  backdrop?: () => number;
 };
 
 type Action = {
@@ -206,6 +208,7 @@ export class BoardCanvas implements Scene {
   elements() { return this.source.elements(); }
   assets() { return this.source.assets(); }
   dark() { return this.options.dark(); }
+  backdrop() { return this.options.backdrop?.() ?? 1; }
   framed() { return this.tool === "select" && !this.editingId ? this.selected() : []; }
   selected() { return this.source.elements().filter((element) => this.selection.has(element.id)); }
   canUndo() { return this.undoStack.length > 0; }

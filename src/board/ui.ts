@@ -275,6 +275,12 @@ export const mountBoardUi = (root: HTMLElement, board: BoardCanvas, words: Board
   top.append(element("div", "board-top-side"), toolbar, (() => { const side = element("div", "board-top-side right"); side.append(menuIsland); return side; })());
   root.append(top, panel, bottom, toastBox, help);
   disposers.push(board.listen(sync));
+  // The colour panel opens under the tools, however many rows a narrow board folds them onto.
+  const measureTop = () => root.style.setProperty("--board-top-h", `${top.offsetHeight}px`);
+  const topWatch = new ResizeObserver(measureTop);
+  topWatch.observe(top);
+  measureTop();
+  disposers.push(() => { topWatch.disconnect(); root.style.removeProperty("--board-top-h"); });
   const helpKey = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement | null;
     if (event.key === "?" && !event.ctrlKey && !event.altKey && !target?.closest("input, textarea, select, [contenteditable=true]")) { help.showModal(); event.preventDefault(); }

@@ -18,6 +18,8 @@ export type Scene = {
   assets(): Assets;
   view: View;
   dark(): boolean;
+  /** How solid the background is, 0 to 1. */
+  backdrop?(): number;
   grid: boolean;
   /** The selection to frame, if any is shown. */
   framed(): readonly Element[];
@@ -336,8 +338,12 @@ export class BoardRenderer {
     const dark = this.state.dark();
     const { view } = this.state;
     context.setTransform(1, 0, 0, 1, 0, 0);
+    const solid = Math.min(1, Math.max(0, this.state.backdrop?.() ?? 1));
+    if (solid < 1) context.clearRect(0, 0, this.scene.width, this.scene.height);
+    context.globalAlpha = solid;
     context.fillStyle = canvasShade(dark);
     context.fillRect(0, 0, this.scene.width, this.scene.height);
+    context.globalAlpha = 1;
     if (this.state.grid) this.drawGrid(dark);
     this.toScreen(context);
     const seen: Box = { x: view.x, y: view.y, w: this.width / view.scale, h: this.height / view.scale };

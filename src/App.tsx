@@ -224,9 +224,12 @@ function App() {
   const problemHostRef = useRef<HTMLDivElement | null>(null);
   const problemUrlEditingRef = useRef(false);
   const [problemBrowserMode] = useSetting("problemBrowserMode");
-  // Where boards open: over the editor, or in the board window (src/board/windowLink.ts).
+  // Where boards open: as a panel of the workspace, or in the board window (src/board/windowLink.ts).
   const [boardPlacement, setBoardPlacement] = useSetting("boardPlacement");
   const windowBoardPath = boardWindow.use((state) => state.path);
+  const [, setBoardWallpaper] = useSetting("boardWallpaper");
+  const [boardLast, setBoardLast] = useSetting("boardLast");
+  const [boardOpen, setBoardOpen] = useSetting("boardOpen");
   // True from the browser view taking the keyboard until this page gets it back. The
   // view is native, so `document.activeElement` does not know about it.
   const cefFocusedRef = useRef(false);
@@ -885,7 +888,11 @@ function App() {
     const file = explorerFile(filename);
     if (file) openSavedFile(file);
   });
+  /** The workspace whose board was brought back at start (or opened since): from then on, `boardOpen` follows what is on screen. */
+  const boardRestoredRef = useRef<string | null>(null);
   const openBoard = useStableCallback((path: string) => {
+    boardRestoredRef.current = workspace.get().workspacePath;
+    setBoardLast(path);
     if (IS_TAURI && boardPlacement === "window") {
       setOpenBoardPath(null);
       showBoardWindow(path).catch((error) => setFileStatus(errorMessage(error)));
@@ -942,6 +949,32 @@ function App() {
   }, [boardPlacement, openBoardPath]);
   // What the board window asks of this one.
   useEffect(() => setBoardWindowActions({ open: openBoard, create: () => void newBoard(), dock: () => setBoardPlacement("panel") }));
+  // The board window's wallpaper switch writes its key itself; Settings show what it chose.
+  useEffect(() => {
+    const sync = (event: StorageEvent) => { if (event.key === "mild-board-wallpaper") setBoardWallpaper(event.newValue !== "0"); };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  // As the problem browser does, a board that was up when the app closed comes back with its workspace.
+  const boardShown = Boolean(openBoardPath || windowBoardPath);
+  useEffect(() => {
+    if (!workspacePath || boardRestoredRef.current === workspacePath) return;
+    if (!boardOpen) { boardRestoredRef.current = workspacePath; return; }
+    const last = workspaceBoards.find((board) => fileKey(board) === fileKey(boardLast));
+    if (last) openBoard(last);
+  }, [workspacePath, workspaceBoards]);
+  useEffect(() => { if (workspacePath && boardRestoredRef.current === workspacePath) setBoardOpen(boardShown); }, [boardShown]);
+  /** The Board chip: hides the board that is up, or brings back the last one (the first, or a new one, without it). */
+  const toggleBoard = () => {
+    if (boardShown) {
+      setOpenBoardPath(null);
+      hideBoardWindow();
+      return;
+    }
+    const last = workspaceBoards.find((board) => fileKey(board) === fileKey(boardLast)) ?? workspaceBoards[0];
+    if (last) openBoard(last);
+    else void newBoard();
+  };
   const renameExplorerFile = useStableCallback(async (filename: string, requested: string) => {
     const original = explorerFile(filename);
     return original ? commitWorkspaceRename(original, requested) : null;
@@ -2408,7 +2441,9 @@ function App() {
   const showTestPanel = testPanelVisible && tabs.length > 0;
   const showExplorer = explorerVisible && Boolean(workspacePath);
   const showProblemPanel = problemPanelOpen && problemBrowserMode === "panel";
-  const panelShown = (id: PanelId) => id === "editor" || (id === "tests" ? showTestPanel : id === "problem" ? showProblemPanel : showExplorer);
+  // A board is a panel beside the code while boards open in the workspace (the board window shows it otherwise).
+  const showBoardPanel = openBoardPath !== null;
+  const panelShown = (id: PanelId) => id === "editor" || (id === "tests" ? showTestPanel : id === "problem" ? showProblemPanel : id === "board" ? showBoardPanel : showExplorer);
   const { views: panelRects, sashes } = layoutGrid(panelGrid, panelShown);
   // The problem page is a native view over the webview, so CSS stacking cannot put a modal,
   // popover or menu above it: hide it while anything floats over it. A dialog dims the whole
@@ -2512,6 +2547,7 @@ function App() {
     if (id === "tests") setTestPanelVisible((visible) => !visible);
     else if (id === "problem") setProblemPanelOpen((open) => !open);
     else if (id === "explorer") setExplorerVisible((visible) => !visible);
+    else if (id === "board") toggleBoard();
   };
 
   // ── Submitting through the problem browser ──
@@ -2909,9 +2945,9 @@ function App() {
     window.addEventListener("keydown", onKey, true);
     return () => { window.removeEventListener("blur", cancel); window.removeEventListener("keydown", onKey, true); };
   }, [Boolean(panelDrag)]);
-  const chipLabel = (id: PanelId) => t(id === "tests" ? "chipTests" : id === "editor" ? "chipEditor" : id === "problem" ? "chipProblem" : "chipExplorer");
-  /** A chip is lit while its panel is on screen; the problem chip also while the browser has its own window up. */
-  const chipActive = (id: PanelId) => id === "problem" ? problemPanelOpen : panelShown(id);
+  const chipLabel = (id: PanelId) => t(id === "tests" ? "chipTests" : id === "editor" ? "chipEditor" : id === "problem" ? "chipProblem" : id === "board" ? "chipBoard" : "chipExplorer");
+  /** A chip is lit while its panel is on screen; the problem and board chips also while theirs has its own window up. */
+  const chipActive = (id: PanelId) => id === "problem" ? problemPanelOpen : id === "board" ? boardShown : panelShown(id);
   const resetLayout = () => {
     setPanelGrid(defaultPanelGrid());
     setTestPanelVisible(true);
@@ -4038,8 +4074,7 @@ function App() {
               </div>;
             })}
           </div>}
-          <KeyboardBanner t={t} shared={!openBoardPath && sharedFiles.has(activeTabId)} />
-          {openBoardPath && <Suspense fallback={null}><BoardView key={openBoardPath} t={t} path={openBoardPath} themeKey={uiTheme} korean={uiLocale === "ko"} boards={workspaceBoards} onOpen={openBoard} onNew={() => void newBoard()} onClose={() => setOpenBoardPath(null)} onPopOut={IS_TAURI ? () => setBoardPlacement("window") : undefined} /></Suspense>}
+          <KeyboardBanner t={t} shared={sharedFiles.has(activeTabId)} />
           {tabs.length ? <>
           <Editor
             beforeMount={setupMonaco}
@@ -4071,6 +4106,10 @@ function App() {
             <div className="welcome-actions"><button className="primary-button" onClick={newProblem}>{t("newWorkspace")} <kbd>{modLabel}N</kbd></button><button className="subtle-button" onClick={() => void openProblem()}>{t("openWorkspace")} <kbd>{modLabel}O</kbd></button></div>
           </div>}
         </section>}
+        {id === "board" && openBoardPath && <aside className="board-panel" style={panelStyle(id)}>
+          {panelGrip(id)}
+          <Suspense fallback={null}><BoardView key={openBoardPath} t={t} path={openBoardPath} themeKey={uiTheme} korean={uiLocale === "ko"} boards={workspaceBoards} onOpen={openBoard} onNew={() => void newBoard()} onClose={() => setOpenBoardPath(null)} onPopOut={IS_TAURI ? () => setBoardPlacement("window") : undefined} /></Suspense>
+        </aside>}
         {id === "problem" && <aside className="problem-panel" style={panelStyle(id)} aria-label="Problem browser">
           {panelGrip(id)}
           <div className="problem-toolbar">
@@ -4424,7 +4463,7 @@ function App() {
             <button key={id} className={`panel-chip ${chipActive(id) ? "active" : ""}`}
               aria-pressed={chipActive(id)} data-panel={id}
               onClick={() => togglePanel(id)}
-            ><Icon name={id === "tests" ? "flask" : id === "problem" ? "globe" : "files"} size={13} />{chipLabel(id)}</button>
+            ><Icon name={id === "tests" ? "flask" : id === "problem" ? "globe" : id === "board" ? "board" : "files"} size={13} />{chipLabel(id)}</button>
           ))}
         </div>
         <button className="status-settings" onClick={openSettings} aria-label="settings" title={`${t("preferences")} (v${appVersion})`}><Icon name="settings" size={15} /></button>

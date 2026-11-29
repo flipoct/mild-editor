@@ -263,7 +263,7 @@ input[type="checkbox"], input[type="range"], progress { accent-color: var(--acce
 /* ── Workspace and panel mechanics ────────────────────────────────────────── */
 .workspace { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 /* Panels are placed by percentage, so hiding or moving one never reorders the DOM. */
-.workspace > .test-panel, .workspace > .editor-area, .workspace > .problem-panel, .workspace > .file-explorer { position: absolute; }
+.workspace > .test-panel, .workspace > .editor-area, .workspace > .problem-panel, .workspace > .file-explorer, .workspace > .board-panel { position: absolute; }
 /* A divider is 10px wide (PANEL_DIVIDER_HIT in App.tsx), centred on the boundary between
    two panels. It paints a hairline on the boundary and a thicker accent bar while grabbed. */
 .panel-resizer { position: absolute; z-index: 5; background: transparent; touch-action: none; }
@@ -291,10 +291,10 @@ body.panel-dragging { cursor: grabbing !important; user-select: none; }
    the panel, because the editor has no header of its own to put it in. */
 .panel-grip { position: absolute; z-index: 30; left: 5px; top: calc((var(--bar) - 18px) / 2); width: 18px; height: 18px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-s); background: transparent; color: var(--muted); cursor: grab; opacity: 0; transition: opacity var(--dur-micro), background-color var(--dur-micro); touch-action: none; }
 .editor-area > .panel-grip { top: 4px; left: 4px; }
-.test-panel:hover > .panel-grip, .editor-area:hover > .panel-grip, .problem-panel:hover > .panel-grip, .file-explorer:hover > .panel-grip, .panel-grip:focus-visible { opacity: 1; }
+.test-panel:hover > .panel-grip, .editor-area:hover > .panel-grip, .problem-panel:hover > .panel-grip, .file-explorer:hover > .panel-grip, .board-panel:hover > .panel-grip, .panel-grip:focus-visible { opacity: 1; }
 .panel-grip:hover { background: var(--active); color: var(--text); }
 body.panel-dragging .panel-grip { cursor: grabbing; }
-.test-panel > .panel-heading, .problem-panel > .problem-toolbar, .file-explorer > .explorer-folder { padding-left: 27px; }
+.test-panel > .panel-heading, .problem-panel > .problem-toolbar, .file-explorer > .explorer-folder, .board-panel .board-bar { padding-left: 27px; }
 
 /* ── Tests panel ──────────────────────────────────────────────────────────── */
 .test-panel { min-height: 0; display: flex; flex-direction: column; background: var(--bg-1); }
@@ -458,6 +458,8 @@ body.panel-dragging .panel-grip { cursor: grabbing; }
    A native Chromium view is laid over .problem-host, so the host itself only paints the
    empty state and keeps the space reserved. */
 .problem-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg-1); }
+/* The drawing board as a panel of the workspace, beside the code (BoardView fills it). */
+.board-panel { min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-1); }
 /* The same toolbar and host fill the separate problem window (src/ProblemWindow.tsx). */
 .problem-window { position: fixed; inset: 0; display: grid; grid-template-rows: var(--titlebar-h) auto minmax(0, 1fr); background: var(--bg-1); color: var(--text); }
 :root[data-platform="mac"] .problem-window { grid-template-rows: auto auto minmax(0, 1fr); }
@@ -466,7 +468,27 @@ body.panel-dragging .panel-grip { cursor: grabbing; }
 .board-window { position: fixed; inset: 0; display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr); background: var(--bg-1); color: var(--text); }
 :root[data-platform="mac"] .board-window { grid-template-rows: auto minmax(0, 1fr); }
 .board-window-body { position: relative; min-height: 0; }
-.board-window-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; color: var(--muted); font-size: var(--fs-s); text-align: center; }
+.board-window-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; color: var(--muted); font-size: var(--fs-s); text-align: center; }
+.board-window-empty p { margin: 0; }
+.board-window-empty .subtle-button { display: inline-flex; align-items: center; gap: 6px; }
+.board-window .titlebar-tools .board-tool { height: 26px; min-width: 26px; display: grid; place-items: center; border: 1px solid transparent; border-radius: var(--r-s); background: transparent; color: var(--muted); }
+.board-window .titlebar-tools .board-tool:hover { background: var(--hover); color: var(--text); }
+.board-window .titlebar-tools .board-tool.active { color: var(--accent); }
+/* The app window's wallpaper (.app-shell[data-wallpaper] below), when the board window shows it too. */
+.board-window[data-wallpaper] { isolation: isolate; background: var(--bg-0); }
+.board-window[data-wallpaper="image"]::before {
+  content: ""; position: absolute; z-index: -1; inset: -36px; pointer-events: none;
+  background-image: linear-gradient(color-mix(in srgb, var(--bg-0) 12%, transparent), color-mix(in srgb, var(--bg-0) 12%, transparent)), var(--wallpaper-image);
+  background-position: center, var(--wallpaper-position, center);
+  background-repeat: no-repeat, var(--wallpaper-repeat, no-repeat);
+  background-size: cover, var(--wallpaper-size, cover);
+  filter: blur(var(--acrylic-blur)) saturate(125%);
+}
+.board-window[data-wallpaper] .window-titlebar { background: color-mix(in srgb, var(--bg-0) var(--acrylic-opacity), transparent); }
+.board-window[data-wallpaper] .board-view { background: transparent; }
+.board-window[data-wallpaper] .board-bar,
+.board-window[data-wallpaper] .board-list { background: color-mix(in srgb, var(--bg-2) var(--acrylic-opacity), transparent); }
+.board-window[data-wallpaper] .board-list-search { background: color-mix(in srgb, var(--field, var(--bg-1)) var(--acrylic-opacity), transparent); }
 .problem-toolbar { height: var(--bar); flex: 0 0 auto; display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border-subtle); }
 .problem-toolbar button { height: 26px; min-width: 26px; display: grid; grid-auto-flow: column; place-items: center; gap: 6px; padding: 0 6px; border: 0; border-radius: var(--r-m); background: transparent; color: var(--text-2); transition: background-color var(--dur-micro), color var(--dur-micro); }
 .problem-toolbar button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
@@ -940,9 +962,9 @@ body.panel-dragging .panel-grip { cursor: grabbing; }
 .toolchain-error { color: var(--danger); }
 
 /* ── Drawing boards (src/board) ─────────────────────────────────────────────────
-   A board covers the editor in its panel; the editor underneath keeps its state. */
+   A board is a panel of the workspace (.board-panel) or has a window of its own. */
 .explorer-board .icon { color: var(--accent); }
-.board-view { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; background: var(--bg-1); }
+.board-view { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg-1); }
 .board-bar { min-height: 38px; display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-2); }
 .board-name { min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--text); font-size: var(--fs-s); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-name > .icon { flex: 0 0 auto; color: var(--accent); }
@@ -954,7 +976,7 @@ body.panel-dragging .panel-grip { cursor: grabbing; }
 .board-tool.active { border-color: var(--border); background: var(--bg-3); color: var(--text); }
 .board-tablet-button.paired .icon { color: var(--success); }
 .board-tablet-button em { min-width: 16px; padding: 0 4px; border-radius: var(--r-s); background: var(--success); color: var(--label-ink); font-size: var(--fs-xs); font-style: normal; font-weight: 600; }
-.board-body { min-height: 0; flex: 1; display: flex; }
+.board-body { min-height: 0; flex: 1; display: flex; container-type: inline-size; }
 .board-stage { position: relative; min-width: 0; min-height: 0; flex: 1; }
 /* The board's own controls (board.css) in the editor's colours. */
 .board-root.in-editor { position: absolute; inset: 0; --b-panel: var(--bg-2); --b-panel-2: var(--bg-3); --b-line: var(--border); --b-ink: var(--text); --b-muted: var(--muted); --b-accent: var(--accent); --b-accent-soft: var(--accent-soft); --b-accent-ink: var(--label-ink); --b-danger: var(--danger, #e5534b); --b-shadow: var(--elevation); font-family: inherit; }
@@ -974,7 +996,8 @@ body.panel-dragging .panel-grip { cursor: grabbing; }
 .board-list-item small { padding-left: 19px; color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-list-line { font-style: italic; }
 .board-list-empty { margin: 8px 6px; color: var(--muted); font-size: var(--fs-xs); }
-@media (max-width: 760px) { .board-list { display: none; } }
+/* The board list steps aside where it would leave the board too little room (a narrow panel). */
+@container (max-width: 560px) { .board-list { display: none; } }
 .board-tablet { position: absolute; z-index: 40; top: 10px; right: 12px; width: min(300px, calc(100% - 24px)); display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-l); background: var(--bg-2); color: var(--text); box-shadow: var(--elevation); font-size: var(--fs-s); animation: dialog-in var(--dur-short) ease-out; }
 .board-tablet header { display: flex; align-items: center; justify-content: space-between; }
 .board-tablet p { margin: 0; color: var(--text-2); line-height: 1.45; }
@@ -1073,6 +1096,7 @@ body.panel-dragging .panel-grip { cursor: grabbing; }
 .app-shell[data-wallpaper] .problem-tabs,
 .app-shell[data-wallpaper] .statusbar { background: color-mix(in srgb, var(--bg-0) var(--acrylic-opacity), transparent); }
 .app-shell[data-wallpaper] .problem-panel,
+.app-shell[data-wallpaper] .board-panel,
 .app-shell[data-wallpaper] .interactive-compose,
 .app-shell[data-wallpaper] .test-panel,
 .app-shell[data-wallpaper] .file-explorer,

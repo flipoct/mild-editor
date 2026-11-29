@@ -61,6 +61,11 @@ const definitions = {
   problemPanelOpen: stored("mild-problem-panel", (value) => import.meta.env.VITE_PROBLEM_PANEL_OPEN === "force" || (value ?? (import.meta.env.VITE_PROBLEM_PANEL_OPEN === "1" ? "1" : "0")) === "1", (open) => open ? "1" : "0"),
   problemBrowserMode: stored<ProblemBrowserMode>("mild-problem-browser-mode", (value) => value === "window" ? "window" : "panel"),
   boardPlacement: stored<BoardPlacement>("mild-board-placement", (value) => value === "window" ? "window" : "panel"),
+  // The board window paints the app window's wallpaper too (the window reads this key itself).
+  boardWallpaper: flag("mild-board-wallpaper", true),
+  // The board the Board chip brings back, and whether one was up when the app last closed.
+  boardLast: text("mild-board-last", ""),
+  boardOpen: flag("mild-board-open", false),
   explorerSort: text<ExplorerSort>("mild-explorer-sort", "problem"),
   explorerSource: text<ProblemSource | "all">("mild-explorer-source", "all"),
 

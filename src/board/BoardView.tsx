@@ -27,7 +27,7 @@ const connectHere = (path: string): BoardConnection => {
   return { source: handle.source, release: handle.release };
 };
 
-/** A board over the editor, held by this window. */
+/** A board in its workspace panel, held by this window. */
 export function BoardView({ t, path, themeKey, korean, boards, onOpen, onNew, onClose, onPopOut }: {
   t: Translate; path: string; themeKey: string; korean: boolean; boards: string[];
   onOpen: (path: string) => void; onNew: () => void; onClose: () => void;
@@ -38,7 +38,7 @@ export function BoardView({ t, path, themeKey, korean, boards, onOpen, onNew, on
   const workspacePath = useWorkspacePath();
   const tablet = useTabletLink(path);
   return <BoardPanel t={t} path={path} themeKey={themeKey} korean={korean} boards={boards} workspacePath={workspacePath}
-    connect={connectHere} shared={shared} tablet={tablet} closeLabel={t("boardClose")}
+    connect={connectHere} shared={shared} tablet={tablet} close={{ label: t("boardClose"), onClose }}
     placement={onPopOut ? { label: t("boardPopOut"), icon: "upload", onToggle: onPopOut } : null}
-    onOpen={onOpen} onNew={onNew} onClose={onClose} />;
+    onOpen={onOpen} onNew={onNew} />;
 }

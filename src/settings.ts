@@ -3,11 +3,11 @@ import { IS_TAURI, isMac } from "./platform";
 import { completeGrid, gridFromColumns, type Grid } from "./gridLayout";
 import type { CodeSnippet, CompileProfile, EditorFontOption, PanelId, PanelWeights, UiStyle, UiTheme, WallpaperLayout } from "./types";
 
-/** Also the default order, left to right: the files, the code, what the code did, the problem. */
-export const PANEL_IDS: PanelId[] = ["explorer", "editor", "tests", "problem"];
+/** Also the default order, left to right: the files, the code, what the code did, the problem, the drawing board. */
+export const PANEL_IDS: PanelId[] = ["explorer", "editor", "tests", "problem", "board"];
 
 /** Relative size a panel takes before anyone drags a divider, roughly the old fixed widths. */
-export const DEFAULT_WEIGHT: Record<PanelId, number> = { tests: 1.7, editor: 3.2, problem: 2, explorer: 0.85 };
+export const DEFAULT_WEIGHT: Record<PanelId, number> = { tests: 1.7, editor: 3.2, problem: 2, explorer: 0.85, board: 2.4 };
 
 /** Width of the strip a divider can be grabbed by, in CSS pixels (see .panel-resizer). */
 export const PANEL_DIVIDER_HIT = 10;

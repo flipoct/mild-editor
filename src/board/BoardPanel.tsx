@@ -157,19 +157,22 @@ export type BoardPanelProps = {
   /** Whether the board is in a shared room. */
   shared: boolean;
   tablet: TabletLink;
-  /** The button that moves the board to the other place: into a window, or back over the editor. */
+  /** The button that moves the board to the other place: into a window, or back into the workspace. */
   placement: { label: string; icon: "upload" | "download"; onToggle: () => void } | null;
-  closeLabel: string;
-  onOpen: (path: string) => void; onNew: () => void; onClose: () => void;
+  /** The close button; left out where the window's own close button does the same (the board window). */
+  close?: { label: string; onClose: () => void };
+  /** How solid the canvas is, 0 to 1, where a wallpaper shows through it (the board window). */
+  backdrop?: number;
+  onOpen: (path: string) => void; onNew: () => void;
 };
 
 /**
  * A board with everything around it: the board list, the canvas with its tools (ui.ts — the
- * same as a tablet's), and the way to draw on it from a tablet. Shown over the editor
+ * same as a tablet's), and the way to draw on it from a tablet. Shown as a workspace panel
  * (`BoardView`) or in the board window (BoardWindow.tsx), which differ only in where the
  * board comes from. `themeKey` changes with the theme, which every colour's shade follows.
  */
-export function BoardPanel({ t, path, themeKey, korean, boards, workspacePath, connect, shared, tablet, placement, closeLabel, onOpen, onNew, onClose }: BoardPanelProps) {
+export function BoardPanel({ t, path, themeKey, korean, boards, workspacePath, connect, shared, tablet, placement, close, backdrop = 1, onOpen, onNew }: BoardPanelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -177,6 +180,8 @@ export function BoardPanel({ t, path, themeKey, korean, boards, workspacePath, c
   const uiRef = useRef<ReturnType<typeof mountBoardUi> | null>(null);
   const connectRef = useRef(connect);
   connectRef.current = connect;
+  const backdropRef = useRef(backdrop);
+  backdropRef.current = backdrop;
   const [tabletOpen, setTabletOpen] = useState(false);
   const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== "0");
   const [confirmClear, setConfirmClear] = useState(false);
@@ -188,7 +193,7 @@ export function BoardPanel({ t, path, themeKey, korean, boards, workspacePath, c
     const connection = connectRef.current(path);
     const words = boardWords(korean);
     const root = rootRef.current!;
-    const board = new BoardCanvas(stageRef.current!, connection.source, { dark: themeIsDark, words, scope: root, toast: (message) => uiRef.current?.toast(message) });
+    const board = new BoardCanvas(stageRef.current!, connection.source, { dark: themeIsDark, backdrop: () => backdropRef.current, words, scope: root, toast: (message) => uiRef.current?.toast(message) });
     boardRef.current = board;
     uiRef.current = mountBoardUi(root, board, words, {
       name: () => explorerBasename(path),
@@ -222,6 +227,7 @@ export function BoardPanel({ t, path, themeKey, korean, boards, workspacePath, c
     boardRef.current?.redraw();
     uiRef.current?.refresh();
   }, [themeKey]);
+  useEffect(() => { boardRef.current?.redraw(); }, [backdrop]);
   useEffect(() => { localStorage.setItem(LIST_KEY, listOpen ? "1" : "0"); }, [listOpen]);
   // Ctrl+\ folds the board list away and back, wherever in the board view the keyboard is.
   useEffect(() => {
@@ -246,7 +252,7 @@ export function BoardPanel({ t, path, themeKey, korean, boards, workspacePath, c
         <button className="subtle-button" onClick={() => setConfirmClear(true)}>{t("boardClear")}</button>
         <button className={`subtle-button board-tablet-button ${paired ? "paired" : ""}`} onClick={() => setTabletOpen((open) => !open)}><Icon name="tablet" size={14} />{t("boardTablet")}{tablets > 0 && <em>{tablets}</em>}</button>
         {placement && <button className="board-tool" aria-label={placement.label} title={placement.label} onClick={placement.onToggle}><Icon name={placement.icon} size={14} /></button>}
-        <button className="board-tool" aria-label={closeLabel} title={closeLabel} onClick={onClose}><Icon name="close" size={14} /></button>
+        {close && <button className="board-tool" aria-label={close.label} title={close.label} onClick={close.onClose}><Icon name="close" size={14} /></button>}
       </div>
     </header>
     <div className="board-body">

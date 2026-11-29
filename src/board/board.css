@@ -56,7 +56,8 @@
 .board-top { position: absolute; z-index: 5; top: 10px; left: 10px; right: 10px; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
 .board-top-side { flex: 1 1 0; min-width: 0; display: flex; }
 .board-top-side.right { justify-content: flex-end; }
-.board-toolbar { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* A narrow board (a workspace panel, a phone) folds its tools onto more rows instead of cutting them off. */
+.board-toolbar { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: center; }
 .board-ui-tool { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; flex: none; }
 .board-ui-tool:hover { background: var(--b-panel-2); }
 .board-ui-tool:disabled { opacity: .35; cursor: default; background: none; }
@@ -69,8 +70,8 @@
 .board-menu-island { position: relative; }
 
 .board-style {
-  position: absolute; z-index: 4; left: 10px; top: 62px; flex-direction: column; align-items: stretch; gap: 10px;
-  padding: 12px; width: 188px; max-height: calc(100% - 128px); overflow-y: auto;
+  position: absolute; z-index: 4; left: 10px; top: calc(var(--board-top-h, 44px) + 18px); flex-direction: column; align-items: stretch; gap: 10px;
+  padding: 12px; width: 188px; max-height: calc(100% - var(--board-top-h, 44px) - 84px); overflow-y: auto;
 }
 .board-style section { display: block; }
 .board-style h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--b-muted); }
@@ -123,6 +124,5 @@
   .board-top { flex-wrap: wrap; }
   .board-top-side { flex: 1 1 40%; }
   .board-toolbar { order: 3; margin: 0 auto; max-width: 100%; }
-  .board-style { top: 106px; max-height: calc(100% - 172px); }
 }
 @media (prefers-reduced-motion: reduce) { .board-root * { transition: none !important; } }

@@ -65,7 +65,7 @@ export type NativeRunResult = {
 export type PanelMode = "tests" | "interactive" | "terminal";
 
 /** The four workspace panels. Their left-to-right order is the user's to arrange. */
-export type PanelId = "tests" | "editor" | "problem" | "explorer";
+export type PanelId = "tests" | "editor" | "problem" | "explorer" | "board";
 
 export type PanelWeights = Partial<Record<PanelId, { width?: number; height?: number }>>;
 
@@ -75,7 +75,7 @@ export type BrowserExtension = { id: string; name: string; version: string; path
 
 /** Where the problem browser lives: a panel in the workspace, or a window of its own. */
 export type ProblemBrowserMode = "panel" | "window";
-/** Where a drawing board is shown: over the editor, or in a window of its own (src/board/BoardWindow.tsx). */
+/** Where a drawing board is shown: as a workspace panel beside the code, or in a window of its own (src/board/BoardWindow.tsx). */
 export type BoardPlacement = "panel" | "window";
 
 export type InteractiveEntry = { id: number; kind: "stdout" | "stderr" | "input" | "info"; text: string };

@@ -19,13 +19,13 @@ import { BOARD_WINDOW, FROM_WINDOW_EVENT, INFO_EVENT, PAD_EVENT, type FromWindow
  *
  * The board window is told, besides the board itself, what it shows around it: the list of
  * boards, whether the board is in a room, and its tablet pairing. What it asks of this
- * window (another board, a new one, back over the editor, a tablet) comes as `FromWindow`.
+ * window (another board, a new one, back into the workspace, a tablet) comes as `FromWindow`.
  */
 
 /** The board the board window shows, or null while it is hidden (or was never opened). */
 export const boardWindow = createStore<{ path: string | null }>({ path: null });
 
-/** What the app window does for the board window: open a board, make one, take the board back over the editor. */
+/** What the app window does for the board window: open a board, make one, take the board back into the workspace. */
 type Actions = { open: (path: string) => void; create: () => void; dock: () => void };
 let actions: Actions = { open: () => undefined, create: () => undefined, dock: () => undefined };
 export const setBoardWindowActions = (next: Actions) => { actions = next; };
