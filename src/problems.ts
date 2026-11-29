@@ -4,8 +4,7 @@ import { renderTemplateWithCursor } from "./templateParser";
 import { checkerStatus, verdictAccepted, type CheckerVerdict } from "./workbench";
 import type { CompanionProblem, ContestState, ExplorerSelection, ImportedAtCoderProblem, Language, NativeRunResult, ProblemSource, ProblemTab, SavedTest, Status, TestCase, WorkspaceFileResult } from "./types";
 
-/** ICPC scoring: twenty minutes on the clock for each rejected try before the one that solved it. */
-export const CONTEST_PENALTY_MINUTES = 20;
+export { CONTEST_PENALTY_MINUTES } from "./contestStanding";
 
 export const templates: Record<Language, string> = {
   cpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    \${cursor}int a, b;\n    cin >> a >> b;\n    cout << a + b << '\\n';\n    return 0;\n}\n`,

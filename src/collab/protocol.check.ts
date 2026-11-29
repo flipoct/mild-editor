@@ -139,6 +139,10 @@ eq("nobody has submitted", mergeJudge({}, {}), { status: undefined, url: undefin
 eq("the newer of two rejections", mergeJudge({ status: "TLE", url: "https://j/s/3", submissions: [{ status: "TLE", url: "https://j/s/3", at: 300 }] }, mine).status, "TLE");
 eq("a verdict replaces the wait for it", mergeJudge({ submissions: [{ status: "WJ", url: "https://j/s/4", at: 400 }] }, { submissions: [{ status: "AC", url: "https://j/s/4", at: 400 }] }).submissions, [{ status: "AC", url: "https://j/s/4", at: 400 }]);
 eq("a full score is accepted", mergeJudge({ status: "100/100", url: "https://j/s/5" }, mine).status, "100/100");
+const untold = { submissions: [{ status: "WA", url: "https://j/s/6", at: 600 }] };
+const told = { submissions: [{ status: "WA", url: "https://j/s/6", at: 600, by: "kim" }] };
+eq("whose a submission was is kept, whichever way round", [mergeJudge(untold, told).submissions, mergeJudge(told, untold).submissions], [told.submissions, told.submissions]);
+eq("and it is read with the rest", fileJudge(JSON.stringify({ submissions: [{ status: "AC", at: 7, by: " lee\n " }, { status: "WA", at: 8, by: 5 }] })).submissions, [{ status: "AC", url: undefined, at: 7, by: "lee" }, { status: "WA", url: undefined, at: 8 }]);
 eq("what a judge reports is read, not trusted", fileJudge(JSON.stringify({ status: "AC", url: "ftp://x", submissions: [{ status: "AC", at: "soon" }, { at: 3 }, 4] })), { status: "AC", url: undefined, submissions: [{ status: "AC", url: undefined, at: 0 }] });
 
 // --- Reconnecting -------------------------------------------------------------------------

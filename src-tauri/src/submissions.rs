@@ -48,6 +48,9 @@ pub(crate) struct SubmissionStatus {
     /// Which view of an undated judge this came from, and for whom. Two views list different
     /// submissions, so a difference between their answers says nothing about a new one.
     answered_by: Option<String>,
+    /// The handle the judge was asked about, which the history notes on the submission.
+    #[serde(skip)]
+    submitter: Option<String>,
 }
 
 pub(crate) fn codeforces_problem_key(url: &str) -> Option<(i64, String)> {
@@ -355,7 +358,7 @@ fn fetch_atcoder_submissions(
 /// again — otherwise one submission would leave `WJ`, `WJ`, `AC` behind it.
 fn record_submission(history: &mut Vec<SubmissionRecord>, status: &SubmissionStatus) {
     let Some(verdict) = status.status.clone() else { return };
-    let record = SubmissionRecord { status: verdict, url: status.submission_url.clone(), at: status.submitted_at };
+    let record = SubmissionRecord { status: verdict, url: status.submission_url.clone(), at: status.submitted_at, by: status.submitter.clone() };
     match history.last_mut() {
         Some(last) if last.url.is_some() && last.url == record.url => *last = record,
         // Without a submission link, the only handle on identity is the time it was made.
@@ -420,6 +423,14 @@ fn refresh_submission_statuses_sync(request: SubmissionStatusRequest, session: O
         let mut submitted_at = 0u64;
         let mut settled = true;
         let mut answered_by = None;
+        let submitter = match problem.source.as_str() {
+            "codeforces" => request.codeforces_handle.trim(),
+            "atcoder" => request.atcoder_handle.trim(),
+            "doj" => doj_handle.as_str(),
+            "boj" => boj_handle.as_str(),
+            _ => "",
+        };
+        let submitter = (!submitter.is_empty()).then(|| submitter.to_string());
         match problem.source.as_str() {
             "codeforces" if !request.codeforces_handle.trim().is_empty() => {
                 if let Some((contest, index)) = codeforces_problem_key(&problem.source_url) {
@@ -509,7 +520,7 @@ fn refresh_submission_statuses_sync(request: SubmissionStatusRequest, session: O
             // No handle for this judge: it was not asked.
             _ => settled = false,
         }
-        statuses.push(SubmissionStatus { source_url: problem.source_url, status, submission_url, submitted_at, submissions: Vec::new(), settled, answered_by });
+        statuses.push(SubmissionStatus { source_url: problem.source_url, status, submission_url, submitted_at, submissions: Vec::new(), settled, answered_by, submitter });
     }
     if let Some(folder_path) = folder_path {
         let folder = std::path::PathBuf::from(folder_path);
@@ -722,6 +733,7 @@ mod tests {
             submissions: Vec::new(),
             settled: true,
             answered_by: None,
+            submitter: Some("tourist".into()),
         };
         let mut history = Vec::new();
 
@@ -736,6 +748,8 @@ mod tests {
         record_submission(&mut history, &status("AC", Some("s/2"), 200));
         assert_eq!(history.iter().map(|item| item.status.as_str()).collect::<Vec<_>>(), vec!["WA", "AC"]);
         assert_eq!(history[1].at, 200);
+        // Each one keeps whose it was: in a shared room the history is the team's.
+        assert_eq!(history[1].by.as_deref(), Some("tourist"));
 
         // A judge that gives no link is told apart by the time it reports instead.
         let mut linkless = Vec::new();
@@ -746,7 +760,7 @@ mod tests {
 
         // Nothing to report leaves the history alone, and it never grows without bound.
         let mut empty = Vec::new();
-        record_submission(&mut empty, &SubmissionStatus { source_url: String::new(), status: None, submission_url: None, submitted_at: 0, submissions: Vec::new(), settled: true, answered_by: None });
+        record_submission(&mut empty, &SubmissionStatus { source_url: String::new(), status: None, submission_url: None, submitted_at: 0, submissions: Vec::new(), settled: true, answered_by: None, submitter: None });
         assert!(empty.is_empty());
         let mut long = Vec::new();
         for index in 0..60 {

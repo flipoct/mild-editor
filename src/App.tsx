@@ -15,6 +15,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { ClangdClient, type ClangdInfo } from "./clangd";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContestHeader, ContestStatusButton } from "./ContestClock";
+import { ContestTimeline } from "./ContestTimeline";
 import { dismissExplorerOverlay, Explorer, ExplorerContextMenu, ExplorerDialogs, useExplorerOverlays, type ExplorerFileCommand, type ExplorerHandle, type ExplorerProps } from "./Explorer";
 import { mergeExplorerFiles, useExplorerFiles } from "./explorerFiles";
 import { errorMessage, IS_TAURI, isMac, modLabel } from "./platform";
@@ -29,9 +30,10 @@ import type { AvailableUpdate, ClangdStatus, CompanionProblem, CompanionStatus, 
 import { messages, updateStatusLine } from "./i18n";
 import { createThemeWindowIcon } from "./themeIcon";
 import { renderReleaseNotes } from "./releaseNotes";
-import { DEMO_MODE, demoTabs } from "./demo";
-import { isPendingVerdict, newVerdicts, type SeenVerdict } from "./verdictNotice";
-import { blankTest, combinedRunOutput, shownOutput, companionCannotParse, companionToImported, CONTEST_PENALTY_MINUTES, contestStorageKey, DEBUG_TIME_FACTOR, DEFAULT_TIME_LIMIT_MS, filenameForLanguage, finalVerdicts, formatClock, formatMemory, hydrateTests, inferredSourceUrl, isAccepted, isContestImportUrl, isSamePage, judge, languageFromFilename, loadContest, makeTab, NEEDS_BROWSER, nextDefaultFilename, rekeyContest, sameSavedTests, savedProblem, savedTestsKey, storedTemplate, STRESS_CREATE, stressChoiceKey, VERDICT_NOTICE_MS, verdictLabels, visibleWhitespace } from "./problems";
+import { DEMO_CONTEST_START, DEMO_MODE, demoTabs } from "./demo";
+import { newVerdicts, type SeenVerdict } from "./verdictNotice";
+import { contestTotals, problemStanding, type ProblemStanding } from "./contestStanding";
+import { blankTest, combinedRunOutput, shownOutput, companionCannotParse, companionToImported, contestStorageKey, DEBUG_TIME_FACTOR, DEFAULT_TIME_LIMIT_MS, filenameForLanguage, finalVerdicts, formatClock, formatMemory, hydrateTests, inferredSourceUrl, isAccepted, isContestImportUrl, isSamePage, judge, languageFromFilename, loadContest, makeTab, NEEDS_BROWSER, nextDefaultFilename, rekeyContest, sameSavedTests, savedProblem, savedTestsKey, storedTemplate, STRESS_CREATE, stressChoiceKey, VERDICT_NOTICE_MS, verdictLabels, visibleWhitespace } from "./problems";
 import { alwaysInstalledFontIds, APP_VERSION, LIBRARY_IMPORT_KEY, defaultPanelGrid, editorLineHeightFor, fallbackEditorFont, IS_DEV_BUILD, isPortableSetting, knownEditorFonts, OPEN_TABS_KEY, PANEL_DIVIDER_HIT, PANEL_DOCK_BAND, PANEL_IDS, pickEditorFont, RELEASE_NOTES_KEY, SETTINGS_BACKUP_KIND, shortcutLabel, UI_STYLES, UI_THEMES, UI_ZOOM_STEP, UPDATES_SUPPORTED, wallpaperCss, WORKSPACE_KEY } from "./settings";
 import { setSnippetCompletions, setupMonaco } from "./monacoSetup";
 import { useLatest, useNextRender, useStableCallback } from "./hooks";
@@ -2694,8 +2696,9 @@ function App() {
   };
 
   // ── Contest mode ──
-  const [contest, setContest] = useState<ContestState | null>(() => DEMO_MODE?.startsWith("contest") ? { startedAt: Date.now() - 47 * 60000, durationMin: 100, folder: "AtCoder/abc400", solved: { [fileKey("AtCoder/abc400/A_Sum.cpp")]: 6 * 60000 + 12000 } } : loadContest(workspacePath));
+  const [contest, setContest] = useState<ContestState | null>(() => DEMO_MODE?.startsWith("contest") ? { startedAt: DEMO_CONTEST_START, durationMin: 100, folder: "AtCoder/abc400", solved: { [fileKey("AtCoder/abc400/A_Sum.cpp")]: 6 * 60000 + 12000 } } : loadContest(workspacePath));
   const [contestOpen, setContestOpen] = useState(DEMO_MODE === "contest-open");
+  const [contestTimelineOpen, setContestTimelineOpen] = useState(DEMO_MODE === "contest-timeline");
   const [contestMinutes, setContestMinutes] = useState(() => localStorage.getItem("mild-contest-minutes") || "120");
   const contestWorkspaceRef = useRef(workspacePath);
   useEffect(() => {
@@ -2821,42 +2824,30 @@ function App() {
     setContestExcluded(new Set());
   };
   /**
-   * The submissions this contest is answerable for: the ones the judge timestamped after
-   * the clock started. A judge that reports no time is taken at its word only for the
-   * verdict, never for the score, so an untimed submission counts for nothing here.
+   * Each problem's standing, from the judge's record of its submissions (contestStanding.ts):
+   * solved at the judge's time of the first AC, twenty minutes for each rejection before it
+   * (a compile error excepted), and nothing for what came after the clock ran out. In a
+   * shared room the record is the whole team's.
    */
-  const contestSubmissions = (file: ProblemTab) => {
-    if (!contest) return [];
-    const startedSecond = Math.floor(contest.startedAt / 1000);
-    return (file.submissions || []).filter((record) => record.at >= startedSecond);
-  };
+  const contestStandings = useMemo(() => {
+    const standings = new Map<string, ProblemStanding>();
+    if (!contest) return standings;
+    const span = { startedAt: contest.startedAt, endsAt: contestEndsAt };
+    for (const file of contestProblems) standings.set(fileKey(file.filename), problemStanding(file.submissions, span, contest.solved[fileKey(file.filename)]));
+    return standings;
+  }, [contest, contestEndsAt, contestProblems]);
 
-  /** Tries that were rejected before the problem was solved, which is what a penalty counts. */
-  const contestPenaltyTries = (file: ProblemTab) => {
-    const records = contestSubmissions(file);
-    const solved = records.findIndex((record) => isAccepted(record.status));
-    return (solved === -1 ? records : records.slice(0, solved))
-      .filter((record) => !isPendingVerdict(record.status)).length;
-  };
-
-  /** Solve time plus the penalty its rejected tries carry, in milliseconds. */
+  /** Problems solved, and the solve times plus the penalty their rejected tries carry, in milliseconds. */
   const contestScore = useMemo(() => {
-    if (!contest) return { solved: 0, penalty: 0 };
-    let solved = 0;
-    let penalty = 0;
-    for (const file of contestProblems) {
-      const solvedAt = contest.solved[fileKey(file.filename)];
-      if (solvedAt === undefined) continue;
-      solved += 1;
-      penalty += solvedAt + contestPenaltyTries(file) * CONTEST_PENALTY_MINUTES * 60000;
-    }
-    return { solved, penalty };
-  }, [contest, contestProblems]);
+    const totals = contestTotals([...contestStandings.values()]);
+    return { solved: totals.solved, penalty: totals.penaltyMs };
+  }, [contestStandings]);
 
   /** What the board shows for one problem: the judge's word first, the local tests otherwise. */
   const contestProblemState = (file: ProblemTab): { tone: "solved" | "failed" | "ready" | "partial" | "idle"; label: string; tries?: number } => {
-    const solvedAt = contest?.solved[fileKey(file.filename)];
-    const tries = contest ? contestPenaltyTries(file) : 0;
+    const standing = contestStandings.get(fileKey(file.filename));
+    const solvedAt = standing?.solvedAtMs ?? undefined;
+    const tries = standing?.tries ?? 0;
     if (solvedAt !== undefined || acceptedInContest(file)) return { tone: "solved", label: solvedAt !== undefined ? formatClock(solvedAt) : "AC", tries };
     // An AC from before the contest says nothing about this attempt.
     if (file.judgeStatus && !isAccepted(file.judgeStatus)) {
@@ -3506,6 +3497,7 @@ function App() {
       { id: "profile.debug", label: t("cmdDebug"), keywords: "compile sanitizer debug 컴파일 프로필 디버그", disabled: compileProfile === "debug", run: () => setCompileProfile("debug") },
       { id: "judge.refresh", label: t("cmdRefreshJudge"), keywords: "verdict status submissions 채점 결과", disabled: refreshingJudge, run: () => void refreshSubmissionStatuses() },
       { id: "contest.board", label: t("cmdContest"), keywords: "contest timer board 컨테스트 대회", run: () => setContestOpen(true) },
+      { id: "contest.timeline", label: t("cmdContestTimeline"), keywords: "contest timeline submissions penalty 컨테스트 타임라인 제출 페널티", disabled: !contest, run: () => setContestTimelineOpen(true) },
       { id: "autosave", label: autoSave ? t("cmdAutoSaveOff") : t("cmdAutoSaveOn"), keywords: "auto save 자동 저장", run: () => setAutoSave((value) => !value) },
       ...UI_THEMES.map(([theme, name]): PaletteEntry => ({ id: `theme.${theme}`, label: `${t("cmdTheme")}${name}`, keywords: "theme colour color 테마 색", disabled: uiTheme === theme, run: () => setUiTheme(theme) })),
       ...UI_STYLES.map(([style, name]): PaletteEntry => ({ id: `style.${style}`, label: `${t("cmdStyle")}${name}`, keywords: "style shape density look 스타일 모양", disabled: uiStyle === style, run: () => setUiStyle(style) })),
@@ -3655,6 +3647,7 @@ function App() {
       else if (atCoderOpen) cancelProblemImport();
       else if (explorerOverlays.menu) dismissExplorerOverlay("menu");
       else if (releaseNotes) setReleaseNotes(null);
+      else if (contestTimelineOpen) setContestTimelineOpen(false);
       else if (contestOpen) setContestOpen(false);
       else if (fileMenuOpen) { setFileMenuOpen(false); fileMenuButtonRef.current?.focus(); }
       else return;
@@ -3662,7 +3655,7 @@ function App() {
     };
     window.addEventListener("keydown", handleEscape, true);
     return () => window.removeEventListener("keydown", handleEscape, true);
-  }, [recreateConfirm, switchConfirm, appCloseConfirm, atCoderOpen, blankFilenameOpen, closeConfirmTabId, contestOpen, deleteConfirmFile, fileMenuOpen, explorerOverlays.deleteDirectory, explorerOverlays.menu, explorerOverlays.moveEntry, explorerOverlays.newFolder, explorerOverlays.rename, hasFileStatusError, importCollision, quickOpen, releaseNotes, settingsPage, sourceFile, stressOpen]);
+  }, [recreateConfirm, switchConfirm, appCloseConfirm, atCoderOpen, blankFilenameOpen, closeConfirmTabId, contestOpen, contestTimelineOpen, deleteConfirmFile, fileMenuOpen, explorerOverlays.deleteDirectory, explorerOverlays.menu, explorerOverlays.moveEntry, explorerOverlays.newFolder, explorerOverlays.rename, hasFileStatusError, importCollision, quickOpen, releaseNotes, settingsPage, sourceFile, stressOpen]);
 
   useEffect(() => {
     const isAllowedContextTarget = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest(".file-explorer, .monaco-editor, textarea"));
@@ -4396,6 +4389,19 @@ function App() {
         </div>
       )}
 
+      {contestTimelineOpen && contest && contestSpan && <ContestTimeline
+        t={t}
+        span={contestSpan}
+        folder={contest.folder || t("contestWorkspaceRoot")}
+        problems={contestProblems.map((file) => {
+          const words = explorerBasename(file.filename).replace(/\.[^.]+$/, "").split(/[_\s]/);
+          const key = fileKey(file.filename);
+          return { key, label: words[0], title: file.title && file.title !== words[0] ? file.title : words.slice(1).join(" "), standing: contestStandings.get(key)! };
+        })}
+        onOpen={(key) => { const file = contestProblems.find((item) => fileKey(item.filename) === key); if (file) { openSavedFile(file); setContestTimelineOpen(false); } }}
+        onClose={() => setContestTimelineOpen(false)}
+      />}
+
       {contestOpen && <>
         <div className="popover-dismiss" onMouseDown={() => setContestOpen(false)} />
         <section className="contest-popover" style={contestPopoverPlace()} role="dialog" aria-label={t("contest")} onKeyDown={(event) => { if (event.key === "Escape") setContestOpen(false); }}>
@@ -4414,7 +4420,10 @@ function App() {
             </div>
             <footer>
               <small>{contest.folder || t("contestWorkspaceRoot")} · {contestScore.solved}/{contestProblems.length} {t("contestSolved")}{contestScore.solved > 0 ? ` · ${t("contestPenalty")} ${Math.round(contestScore.penalty / 60000)}` : ""}</small>
-              <button className="subtle-button" onClick={() => setContest(null)}>{t("contestEnd")}</button>
+              <span className="contest-actions">
+                <button className="subtle-button" onClick={() => { setContestOpen(false); setContestTimelineOpen(true); }} title={t("contestTimeline")}><Icon name="timeline" size={14} />{t("contestTimelineOpen")}</button>
+                <button className="subtle-button" onClick={() => setContest(null)}>{t("contestEnd")}</button>
+              </span>
             </footer>
           </> : <>
             <header><div><small>{t("contest")}</small><strong className="contest-title">{t("contestNew")}</strong></div></header>

@@ -895,6 +895,85 @@ body.panel-dragging .panel-grip { cursor: grabbing; }
 .contest-pick .contest-problem { --tone: var(--muted); }
 .contest-pick .contest-problem.excluded { background: transparent; color: var(--disabled-ink); }
 .contest-pick .contest-problem.excluded strong { text-decoration: line-through; }
+.contest-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+/* Two buttons leave the summary less room: it wraps rather than losing the penalty. */
+.contest-popover footer:has(.contest-actions) small { white-space: normal; line-height: 1.35; }
+.contest-actions button { display: inline-flex; align-items: center; gap: 5px; }
+
+/* The submission timeline (ContestTimeline.tsx): a row per problem on the contest's clock. */
+.contest-timeline { width: min(1040px, 96vw); max-height: 90vh; overflow-y: auto; display: grid; gap: 14px; padding: 18px 20px 16px; border: 1px solid var(--border); border-radius: var(--r-xl); background: var(--bg-2); color: var(--text); box-shadow: var(--elevation); animation: dialog-in var(--dur-short) ease-out; }
+.timeline-head { display: flex; align-items: flex-start; gap: 16px; }
+.timeline-head > div:first-child { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.timeline-head small { overflow: hidden; color: var(--muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.timeline-head h2 { margin: 0; font: var(--head-weight) var(--fs-xl)/1.2 var(--font-head); }
+.timeline-stats { display: flex; gap: 22px; margin: 0; }
+.timeline-stats div { display: grid; gap: 2px; text-align: right; }
+.timeline-stats dt { color: var(--muted); font-size: var(--fs-xs); }
+.timeline-stats dd { margin: 0; font: var(--head-weight) 22px/1.1 var(--font-head); font-variant-numeric: tabular-nums lining-nums; }
+.timeline-stats dd small { margin-left: 2px; color: var(--muted); font: 500 var(--fs-s) var(--font-ui); }
+.timeline-head .modal-close { flex: 0 0 auto; }
+.timeline-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--text-2); font-size: var(--fs-xs); }
+.timeline-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.timeline-team { margin-left: auto; color: var(--muted-ink); }
+.timeline-grid { display: grid; grid-template-columns: minmax(96px, 168px) minmax(0, 1fr) 108px; column-gap: 12px; }
+.timeline-corner { grid-row: 1; }
+.timeline-corner:first-child { grid-column: 1; }
+.timeline-plot { grid-column: 2; position: relative; min-width: 0; }
+.timeline-plot svg { display: block; overflow: visible; }
+.timeline-label { grid-column: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--r-m); background: transparent; color: var(--text-2); text-align: left; }
+button.timeline-label:hover { background: var(--hover); color: var(--text); }
+.timeline-label strong { flex: 0 0 auto; color: var(--text); font-size: var(--fs-m); font-weight: 650; }
+.timeline-label span { min-width: 0; overflow: hidden; font-size: var(--fs-s); text-overflow: ellipsis; white-space: nowrap; }
+.timeline-label.solved strong { color: var(--success); }
+.timeline-label.solves { color: var(--muted); font-size: var(--fs-xs); }
+.timeline-result { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.timeline-result strong { font-size: var(--fs-m); font-weight: 600; }
+.timeline-result.solved strong { color: var(--success); }
+.timeline-result i { color: var(--danger); font-size: var(--fs-s); font-style: normal; font-weight: 600; }
+.timeline-result small { min-width: 38px; color: var(--muted); font-size: var(--fs-xs); text-align: right; }
+.timeline-result.solves { align-self: center; }
+.timeline-tick { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.timeline-tick.end { fill: var(--text-2); }
+.timeline-grid-line { stroke: var(--border-subtle); stroke-width: 1; }
+.timeline-end-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.timeline-overtime { fill: color-mix(in srgb, var(--muted) 8%, transparent); }
+.timeline-band { fill: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.timeline-baseline { stroke: var(--border-subtle); stroke-width: 1; }
+.timeline-attempt { stroke: color-mix(in srgb, var(--danger) 35%, var(--border)); stroke-width: 2; stroke-linecap: round; }
+.timeline-attempt.solved { stroke: color-mix(in srgb, var(--success) 45%, var(--border)); }
+.timeline-steps { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.timeline-now { stroke: var(--accent); stroke-width: 1.5; }
+/* Each mark sits on a ring of the surface, so marks that meet stay apart. */
+.timeline-mark { --mark: var(--danger); fill: var(--mark); stroke: var(--bg-2); stroke-width: 2; paint-order: stroke; }
+.timeline-mark.ac { --mark: var(--success); }
+.timeline-mark.wa { --mark: var(--danger); }
+.timeline-mark.tle { --mark: var(--warning); }
+.timeline-mark.mle { --mark: var(--cpp); }
+.timeline-mark.re { --mark: color-mix(in srgb, var(--danger) 55%, var(--warning)); }
+.timeline-mark.partial { --mark: var(--python); }
+.timeline-mark.ce, .timeline-mark.pending { --mark: var(--idle); }
+.timeline-mark.late { --mark: var(--muted); opacity: .55; }
+.timeline-mark.cross path { fill: none; stroke: var(--mark); stroke-width: 2.4; stroke-linecap: round; }
+.timeline-mark.cross .timeline-backing { fill: var(--bg-2); stroke: none; }
+.timeline-mark.outline { fill: var(--bg-2); stroke: var(--mark); stroke-width: 2; }
+.timeline-mark.ring { fill: var(--bg-2); stroke: var(--mark); stroke-width: 2; stroke-dasharray: 2.5 2; }
+.timeline-hit { fill: transparent; cursor: pointer; outline: none; }
+.timeline-hit:focus-visible { stroke: var(--ring); stroke-width: 2; }
+.timeline-tip { position: absolute; z-index: 2; transform: translate(-50%, calc(-100% - 12px)); display: grid; gap: 2px; min-width: 120px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--bg-1); color: var(--text-2); box-shadow: var(--elevation); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+.timeline-tip strong { color: var(--text); font-size: var(--fs-s); }
+.timeline-tip-note { color: var(--muted-ink); }
+.timeline-tip-note.ac { color: var(--success); }
+.timeline-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.timeline-foot small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; }
+.timeline-now-label { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.timeline-now-label i { width: 10px; height: 2px; background: var(--accent); }
+@media (max-width: 720px) {
+  .timeline-head { flex-wrap: wrap; }
+  .timeline-stats { order: 3; width: 100%; justify-content: flex-start; }
+  .timeline-stats div { text-align: left; }
+  .timeline-grid { grid-template-columns: 56px minmax(0, 1fr) 64px; column-gap: 6px; }
+  .timeline-label span, .timeline-result small { display: none; }
+}
 
 /* Submission results, inside the editor panel: the problem browser is a native view no HTML can float over. */
 .verdict-notices { position: absolute; z-index: 30; top: 10px; right: 18px; width: min(280px, calc(100% - 36px)); display: grid; gap: 8px; pointer-events: none; }
