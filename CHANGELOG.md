@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.24.0
+
+- **The drawing board is a panel of the workspace, beside the code.** It no longer covers the editor: it is dragged and resized like the other panels, or put in a window of its own on another screen (Settings → Appearance). A **Board** chip in the status bar shows and hides it either way, and a board that was up when the app closed comes back.
+  - The board window has one close button, can show the app window's wallpaper (a switch in its title bar and in Settings), and is dragged by the whole of its title bar.
+  - A narrow board folds its tools onto more rows, and the board list steps aside.
+- **A contest's submissions on a timeline.** The contest board's **Timeline** button (or the command palette) lays the contest out on its clock: a row per problem with a mark for every submission the judge timed — its verdict told by shape and colour — each problem's solve time, rejected tries and penalty, and the solves adding up below. Hover a mark for its verdict, time, whose it was and how it counted.
+  - **In a shared room** every member's submissions are on it together, each with the judge handle it came from.
+  - **Scoring follows the judge's clock**, on the board as on the timeline: a problem is solved at the judge's time of its first AC (when the editor saw it only for a judge that gives no time, such as DOJ), each rejected try before it costs 20 minutes, a compile error costs nothing, and submissions after the end are shown greyed but not counted.
+
 ## 1.23.1
 
 - **A drawing board can have a window of its own**, beside the code instead of over it, as the problem browser can. **Settings → Appearance → Drawing boards open** chooses over the editor or in a window, and the button beside a board's close button moves it there and back. The window has the whole board: the board list and search, every tool, PNG export and the tablet. It switches boards instead of opening more windows, and closing it only hides it. The editor window still holds the board, so saving, shared rooms and tablets work as before.
