@@ -259,6 +259,9 @@ pub fn prepare(app: &AppHandle) {
 /// Start Chromium if it is not running yet. Main thread only; CEF can be initialised
 /// once per process, so a failure is remembered and reported on every later attempt.
 fn ensure_initialized(app: &AppHandle, shared: &Arc<Shared>) -> Result<(), String> {
+    if SHUTTING_DOWN.load(Ordering::SeqCst) {
+        return Err("The problem browser is shutting down".into());
+    }
     if INITIALIZED.load(Ordering::SeqCst) {
         return Ok(());
     }
@@ -358,7 +361,11 @@ fn try_initialize(app: &AppHandle, shared: &Arc<Shared>) -> Result<(), String> {
         ..Default::default()
     };
     if cef::initialize(Some(args.as_main_args()), Some(&settings), Some(&mut cef_app), std::ptr::null_mut()) != 1 {
-        return Err("CEF initialisation failed".into());
+        let code = get_exit_code();
+        if code == sys::cef_resultcode_t::CEF_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED as i32 {
+            return Err("Another Mild Editor process is using the problem browser profile. Close that instance and reopen this app.".into());
+        }
+        return Err(format!("CEF initialisation failed (exit code {code})"));
     }
     INITIALIZED.store(true, Ordering::SeqCst);
     start_pump_thread(app.clone());
@@ -470,34 +477,55 @@ fn start_pump_thread(app: AppHandle) {
     });
 }
 
-/// Close the browser and tear CEF down. Runs on the main thread at application exit.
+/// Close the browser and tear CEF down on the main thread before its host windows close.
 pub fn shutdown(app: &AppHandle) {
-    if !INITIALIZED.load(Ordering::SeqCst) {
+    if SHUTTING_DOWN.swap(true, Ordering::SeqCst) || !INITIALIZED.load(Ordering::SeqCst) {
         return;
     }
     let shared = app.state::<BrowserState>().0.clone();
-    if let Some(browser) = shared.browser.lock().expect("browser").take() {
-        if let Some(host) = browser.host() {
-            CLOSING_BY_APP.store(true, Ordering::SeqCst);
-            host.close_browser(1);
-        }
-    }
+    // Pick up browser creation already queued before the exit request.
+    do_message_loop_work();
+    close_panel_browser(&shared);
     // The hidden tab host is a views window. Left alive into cef::shutdown() it took the
     // views layer down with it on Windows (`Check failed: !is_destroyed_`, then an access
     // violation in libcef) every time the app exited with the panel open, so it is closed
     // here, ahead of the shutdown, like the panel browser.
     TAB_HOST_MAY_CLOSE.store(true, Ordering::SeqCst);
-    shared.tab_host_popups.lock().expect("tab host popups").clear();
-    if let Some(window) = shared.tab_host.lock().expect("tab host").take() {
+    let popups = std::mem::take(&mut *shared.tab_host_popups.lock().expect("tab host popups"));
+    drop(popups);
+    let tab_host = shared.tab_host.lock().expect("tab host").take();
+    if let Some(window) = tab_host {
         window.close();
     }
-    // Let the close round-trip through CEF's threads before shutdown.
+    // Let the tab host close round-trip through CEF's threads before shutdown.
     for _ in 0..20 {
         do_message_loop_work();
         std::thread::sleep(Duration::from_millis(10));
     }
-    SHUTTING_DOWN.store(true, Ordering::SeqCst);
     cef::shutdown();
+}
+
+/// Wait for `on_before_close` before the native browser window loses its Tauri owner.
+fn close_panel_browser(shared: &Shared) {
+    let host = shared.browser.lock().expect("browser").as_ref().and_then(|browser| browser.host());
+    let Some(host) = host else { return };
+    let window = host.window_handle();
+    CLOSING_BY_APP.store(true, Ordering::SeqCst);
+    #[cfg(windows)]
+    host.close_browser(1);
+    drop(host);
+    #[cfg(target_os = "macos")]
+    mac::detach_browser_view(window);
+    for _ in 0..200 {
+        if shared.browser.lock().expect("browser").is_none() {
+            return;
+        }
+        do_message_loop_work();
+        #[cfg(windows)]
+        win::dispatch_browser_close(window);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    eprintln!("[cef] panel browser did not finish closing before its owner");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1061,33 +1089,12 @@ fn set_problem_view_hidden(app: &AppHandle, hidden: bool) {
 /// Async for the same reason as `problem_window_open`.
 #[tauri::command]
 pub async fn problem_window_close(app: AppHandle) -> Result<(), String> {
-    close_problem_window(&app)
-}
-
-/// Also called when the app window goes, so the problem window does not keep the
-/// process alive on its own.
-pub fn close_problem_window(app: &AppHandle) -> Result<(), String> {
     let shared = app.state::<BrowserState>().0.clone();
     let handle = app.clone();
     app.run_on_main_thread(move || {
         if shared.host.lock().expect("host").as_deref() == Some(PROBLEM_WINDOW) {
-            if let Some(host) = shared.browser.lock().expect("browser").as_ref().and_then(|browser| browser.host()) {
-                CLOSING_BY_APP.store(true, Ordering::SeqCst);
-                host.close_browser(1);
-            }
+            close_panel_browser(&shared);
             *shared.host.lock().expect("host") = None;
-            // The view's window is owned by the problem window; destroying the owner
-            // first would take the view down under Chromium (`Check failed:
-            // !is_destroyed_`). Pump until `on_before_close` has cleared the browser.
-            if INITIALIZED.load(Ordering::SeqCst) {
-                for _ in 0..200 {
-                    if shared.browser.lock().expect("browser").is_none() {
-                        break;
-                    }
-                    do_message_loop_work();
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-            }
         }
         if let Some(window) = handle.get_webview_window(PROBLEM_WINDOW) {
             let _ = window.destroy();
@@ -2389,6 +2396,16 @@ mod mac {
         }
     }
 
+    /// Releasing the embedded CEF view closes its browser without closing the NSWindow.
+    pub fn detach_browser_view(window: cef::sys::cef_window_handle_t) {
+        objc2::rc::autoreleasepool(|_| {
+            // SAFETY: CEF supplied its NSView handle on the main thread.
+            if let Some(view) = unsafe { objc2::rc::Retained::retain(window.cast::<NSView>()) } {
+                view.removeFromSuperview();
+            }
+        });
+    }
+
     pub fn window_info(parent: cef::sys::cef_window_handle_t, rect: &Rect) -> WindowInfo {
         WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_child(parent, rect)
     }
@@ -2412,6 +2429,28 @@ mod win {
     /// The raw handle of the browser's native window, for the windows-sys calls below.
     fn raw_handle(host: &cef::BrowserHost) -> HWND {
         host.window_handle().0 as HWND
+    }
+
+    /// CEF posts a native WM_CLOSE after `close_browser`. While Tauri is waiting for
+    /// shutdown on this thread, dispatch that message for the CEF popup ourselves.
+    pub fn dispatch_browser_close(window: cef::sys::cef_window_handle_t) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PeekMessageW, PostQuitMessage, MSG, PM_REMOVE, WM_CLOSE, WM_QUIT};
+
+        let hwnd = window.0 as HWND;
+        if hwnd.is_null() {
+            return;
+        }
+        // SAFETY: this runs on the native window's thread and filters for its close message.
+        unsafe {
+            let mut message: MSG = std::mem::zeroed();
+            if PeekMessageW(&mut message, hwnd, WM_CLOSE, WM_CLOSE, PM_REMOVE) != 0 {
+                if message.message == WM_QUIT {
+                    PostQuitMessage(message.wParam as i32);
+                } else {
+                    DispatchMessageW(&message);
+                }
+            }
+        }
     }
 
     /// The browser is a top-level window owned by the app window, not a child of it.

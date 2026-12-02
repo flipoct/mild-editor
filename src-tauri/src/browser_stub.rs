@@ -70,10 +70,6 @@ pub async fn problem_window_close(_app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn close_problem_window(_app: &AppHandle) -> Result<(), String> {
-    Ok(())
-}
-
 #[tauri::command]
 pub fn problem_window_take_url(_state: tauri::State<'_, BrowserState>) -> Option<String> {
     None

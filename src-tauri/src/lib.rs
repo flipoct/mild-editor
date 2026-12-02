@@ -44,13 +44,11 @@ use tauri::{Emitter, Manager};
 /// failing.
 const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Async so the windows are destroyed from the event loop rather than from inside the
-/// webview callback that delivered the command (see `browser::problem_window_open`).
 #[tauri::command]
-async fn close_app(window: tauri::Window) {
-    // The problem window, shown or hidden, would keep the process alive by itself.
-    let _ = browser::close_problem_window(window.app_handle());
-    let _ = window.destroy();
+fn close_app(app: tauri::AppHandle) {
+    // Auxiliary windows, including a hidden board, can keep Tauri alive after the
+    // main window closes. Request an application-wide exit while the hosts still exist.
+    app.exit(0);
 }
 
 /// Scratch workspace for the development build. Its app data directory is its own
@@ -306,14 +304,6 @@ pub fn run() {
                 tauri::WindowEvent::Destroyed if window.label() == browser::PROBLEM_WINDOW => {
                     browser::host_destroyed(window, &window.state::<browser::BrowserState>());
                 }
-                // The board window going takes nothing with it: the services belong to the app window.
-                tauri::WindowEvent::Destroyed if window.label() == boards::BOARD_WINDOW => {}
-                tauri::WindowEvent::Destroyed => {
-                    clangd::stop(&window.state::<clangd::ClangdState>());
-                    interactive::stop_session(&window.state::<interactive::InteractiveState>());
-                    companion::stop(&window.state::<companion::CompanionState>());
-                    collab::close(&window.state::<collab::CollabState>());
-                }
                 _ => {}
             }
         })
@@ -324,10 +314,19 @@ pub fn run() {
         })
         .expect("error while building mild editor")
         .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                devices::close_all(&app.state::<devices::Devices>());
-                pad::close(&app.state::<pad::PadState>(), None);
-                browser::shutdown(app);
+            match event {
+                // Close CEF's native children before Tauri tears down their host windows.
+                tauri::RunEvent::ExitRequested { .. } => browser::shutdown(app),
+                tauri::RunEvent::Exit => {
+                    browser::shutdown(app);
+                    clangd::stop(&app.state::<clangd::ClangdState>());
+                    interactive::stop_session(&app.state::<interactive::InteractiveState>());
+                    companion::stop(&app.state::<companion::CompanionState>());
+                    collab::close(&app.state::<collab::CollabState>());
+                    devices::close_all(&app.state::<devices::Devices>());
+                    pad::close(&app.state::<pad::PadState>(), None);
+                }
+                _ => {}
             }
         });
 }
