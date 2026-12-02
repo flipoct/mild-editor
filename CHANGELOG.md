@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.1
+
+- **The problem browser opens again after restarting Mild Editor.** Quitting now closes auxiliary windows, including a hidden drawing board, and releases the browser profile for the next launch.
+
 ## 1.24.0
 
 - **The drawing board is a panel of the workspace, beside the code.** It no longer covers the editor: it is dragged and resized like the other panels, or put in a window of its own on another screen (Settings → Appearance). A **Board** chip in the status bar shows and hides it either way, and a board that was up when the app closed comes back.

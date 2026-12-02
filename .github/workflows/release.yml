@@ -57,13 +57,11 @@ jobs:
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: Mild Editor __VERSION__
           releaseBody: |
-            ## What's changed in v1.24.0
+            ## What's changed in v1.24.1
 
-            - **The drawing board is a panel beside the code**, dragged and resized like the others, or a window of its own. The Board chip in the status bar shows and hides it.
-            - **Contest submissions on a timeline**: every submission on the contest's clock with its verdict, solve times and penalties, and a shared room's submissions all together with whose each was.
-            - **Contest scoring follows the judge's clock**: solved at the judge's time of the AC, and compile errors and submissions after the end cost no penalty.
+            - **The problem browser opens again after restarting Mild Editor.** Quitting now closes auxiliary windows, including a hidden drawing board, and releases the browser profile for the next launch.
 
-            See [`CHANGELOG.md`](https://github.com/flipoct/mild-editor/blob/v1.24.0/CHANGELOG.md) for the patch notes.
+            See [`CHANGELOG.md`](https://github.com/flipoct/mild-editor/blob/v1.24.1/CHANGELOG.md) for the patch notes.
           releaseDraft: false
           # A tag with a pre-release suffix (v1.8.0-rc.1) builds a test release that stays
           # out of "latest" and publishes no latest.json, so installed copies do not update
